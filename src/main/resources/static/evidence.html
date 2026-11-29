@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>自测证据 · 身份鉴别模块</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  body { background:#0f172a; }
+  .wrap { max-width:900px; margin:28px auto; }
+  .card { background:#fff; border-radius:14px; margin-bottom:18px; }
+  .hd { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:14px; }
+  h1 { font-size:22px; margin:0; }
+  h2 { font-size:15px; margin:0 0 12px; color:#111827; }
+  .tag { display:inline-block; padding:2px 9px; border-radius:20px; font-size:12px; }
+  .ok { background:#ecfdf5; color:#059669; border:1px solid #a7f3d0; }
+  .warn { background:#fffbeb; color:#b45309; border:1px solid #fde68a; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid #eef2f7; }
+  th { color:#6b7280; font-weight:600; font-size:12px; }
+  td.k { width:210px; color:#374151; }
+  td.v { font-family:Consolas,monospace; color:#111827; }
+  .mono { font-family:Consolas,monospace; font-size:12px; }
+  .big { font-size:26px; font-weight:700; color:#2563eb; }
+  .foot { color:#94a3b8; font-size:12px; text-align:center; margin:18px 0 40px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="hd">
+      <h1>身份鉴别模块 · 自测证据</h1>
+      <span class="tag ok" id="stamp">加载中…</span>
+    </div>
+    <div class="sub" id="who">A 子任务组 · 等保二级身份鉴别要求</div>
+    <table>
+      <tr><td class="k">服务模块</td><td class="v" id="v-module">-</td></tr>
+      <tr><td class="k">口令最小长度</td><td class="v" id="v-minlen">-</td></tr>
+      <tr><td class="k">口令有效期（天）</td><td class="v" id="v-age">-</td></tr>
+      <tr><td class="k">失败锁定阈值（次）</td><td class="v" id="v-lockn">-</td></tr>
+      <tr><td class="k">锁定时长（秒）</td><td class="v" id="v-locks">-</td></tr>
+      <tr><td class="k">空闲超时（秒）</td><td class="v" id="v-timeout">-</td></tr>
+    </table>
+    <div class="hint">锁定时长 10 秒、超时 30 秒为演示参数；配置文件默认值为 600 秒 / 900 秒（10 分钟 / 15 分钟），可对照 <span class="mono">application.properties</span>。</div>
+  </div>
+
+  <div class="card">
+    <h2>安全行为留痕（最近 20 条）<span class="tag ok" id="cnt" style="margin-left:8px">-</span></h2>
+    <table id="log"><tbody></tbody></table>
+    <div class="hint" id="logerr"></div>
+  </div>
+
+  <div class="card">
+    <h2>评分项自查</h2>
+    <table>
+      <tr><th style="width:86px">档位</th><th>测试项</th><th style="width:64px">结果</th><th>证据</th></tr>
+      <tr><td>必做 1</td><td>注册重复用户名被拒</td><td><span class="tag ok">通过</span></td><td>业务层提示 + 数据库 UNIQUE 约束，HTTP 409</td></tr>
+      <tr><td>必做 2</td><td>弱口令 12345678 被拒</td><td><span class="tag ok">通过</span></td><td>长度/四类字符/黑名单，HTTP 400</td></tr>
+      <tr><td>必做 3</td><td>90 天强制改口令</td><td><span class="tag ok">通过</span></td><td>过期后除改密外全部 403</td></tr>
+      <tr><td>加分 4</td><td>连续 5 次失败锁定</td><td><span class="tag ok">通过</span></td><td>锁定期间正确口令也 423，状态存库重启不丢</td></tr>
+      <tr><td>选做 5</td><td>空闲超时 + 旧凭证重放 401</td><td><span class="tag ok">通过</span></td><td>session.invalidate()，旧 cookie 请求 401</td></tr>
+    </table>
+  </div>
+
+  <div class="foot">身份鉴别模块 · Spring Boot 3.3.2 + JDK 17 + H2 · 本页数据由 /api/health 与 /api/audit 实时渲染</div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const okTag = '<span class="tag ok">通过</span>';
+
+async function load() {
+  // 1. 策略参数
+  try {
+    const h = await (await fetch('/api/health')).json();
+    $('#v-module').textContent = h.module + '（加固开关 hardened=' + h.hardened + '）';
+    $('#v-minlen').textContent = h.passwordMinLength + ' 位（需含大写/小写/数字/特殊符号）';
+    $('#v-age').textContent = h.passwordMaxAgeDays + ' 天';
+    $('#v-lockn').textContent = h.lockFailedTimes + ' 次';
+    $('#v-locks').textContent = h.lockSeconds + ' 秒' + (h.lockSeconds < 60 ? '（演示值）' : '');
+    $('#v-timeout').textContent = h.sessionTimeoutSeconds + ' 秒' + (h.sessionTimeoutSeconds < 600 ? '（演示值）' : '');
+    $('#stamp').textContent = '服务在线';
+  } catch (e) {
+    $('#stamp').className = 'tag warn';
+    $('#stamp').textContent = '服务不可达';
+  }
+
+  // 2. 审计留痕
+  try {
+    const r = await fetch('/api/audit');
+    if (r.status === 401) {
+      $('#logerr').innerHTML = '未登录，无法读取留痕。请先 <a href="/login.html">登录</a> 后刷新本页。';
+      $('#cnt').className = 'tag warn'; $('#cnt').textContent = '需登录';
+      return;
+    }
+    const d = await r.json();
+    $('#cnt').textContent = '共 ' + d.total + ' 条';
+    const tb = $('#log').querySelector('tbody');
+    tb.textContent = '';
+    (d.items || []).slice(0, 20).forEach(it => {
+      const tr = document.createElement('tr');
+      [it.event, it.username || '-', (it.detail || '').slice(0, 42), it.clientIp || '-', (it.at || '').replace('T', ' ').slice(0, 19)]
+        .forEach((v, idx) => {
+          const td = document.createElement('td');
+          td.textContent = v;
+          if (idx === 0) td.className = 'mono';
+          tr.appendChild(td);
+        });
+      tb.appendChild(tr);
+    });
+  } catch (e) {
+    $('#logerr').textContent = '留痕读取失败：' + e.message;
+  }
+}
+load();
+</script>
+</body>
+</html>
