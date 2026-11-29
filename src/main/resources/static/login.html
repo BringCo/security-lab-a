@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>登录 · 身份鉴别模块</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>登录</h1>
+    <div class="sub">A 子任务组 · 身份鉴别模块 · 等保二级身份鉴别要求</div>
+    <label>用户名</label>
+    <input id="u" autocomplete="username" placeholder="3-32 位字母/数字/下划线">
+    <label>口令</label>
+    <input id="p" type="password" autocomplete="current-password">
+    <button id="btn">登 录</button>
+    <div class="hint">没有账号？<a href="/register.html">去注册</a></div>
+    <div class="msg" id="m"></div>
+  </div>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const show = (cls, text) => { const m = $('#m'); m.className = 'msg ' + cls; m.textContent = text; };
+
+async function doLogin() {
+  const username = $('#u').value.trim(), password = $('#p').value;
+  if (!username || !password) return show('err', '用户名和口令不能为空');
+  const r = await fetch('/api/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password })
+  });
+  const d = await r.json().catch(() => ({}));
+  if (r.ok && d.ok) {
+    if (d.mustChangePassword) {
+      show('ok', '口令已超过 90 天未修改，正在跳转强制改密...');
+      setTimeout(() => location.href = '/change-password.html?forced=1', 700);
+    } else {
+      show('ok', '登录成功，正在跳转...');
+      setTimeout(() => location.href = '/board.html', 500);
+    }
+  } else if (r.status === 423) {
+    show('err', (d.error || '账号已锁定') + '\n剩余锁定时间：' + d.lockedRemainingSeconds + ' 秒');
+  } else {
+    show('err', d.error || ('登录失败（HTTP ' + r.status + '）'));
+  }
+}
+$('#btn').onclick = doLogin;
+document.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+</script>
+</body>
+</html>

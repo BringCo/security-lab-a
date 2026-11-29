@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>注册 · 身份鉴别模块</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>注册</h1>
+    <div class="sub">口令要求：至少 8 位，且包含大写、小写、数字、特殊符号</div>
+    <label>用户名</label>
+    <input id="u" placeholder="3-32 位字母/数字/下划线">
+    <label>口令</label>
+    <input id="p" type="password" placeholder="例：Aa123456!">
+    <label>确认口令</label>
+    <input id="p2" type="password">
+    <button id="btn">注 册</button>
+    <div class="hint">已有账号？<a href="/login.html">去登录</a></div>
+    <div class="msg" id="m"></div>
+  </div>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const show = (cls, text) => { const m = $('#m'); m.className = 'msg ' + cls; m.textContent = text; };
+
+async function doReg() {
+  const username = $('#u').value.trim(), password = $('#p').value, p2 = $('#p2').value;
+  if (!username || !password) return show('err', '用户名和口令不能为空');
+  if (password !== p2) return show('err', '两次输入的口令不一致');
+  const r = await fetch('/api/register', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password })
+  });
+  const d = await r.json().catch(() => ({}));
+  if (r.ok && d.ok) {
+    show('ok', '注册成功，正在跳转登录...');
+    setTimeout(() => location.href = '/login.html', 800);
+  } else {
+    show('err', d.error || ('注册失败（HTTP ' + r.status + '）'));
+  }
+}
+$('#btn').onclick = doReg;
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+target/
+data/
+winlog.txt
+*.log
+.idea/
+*.iml
